@@ -319,7 +319,10 @@ struct PXPlayerScreen: View {
                 scheduleHide()
             } label: {
                 Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 34))
+                    .font(.system(size: 30))
+                    .frame(width: 62, height: 62)
+                    .background(.black.opacity(0.35), in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.25), lineWidth: 1))
             }
 
             Button {
@@ -352,12 +355,13 @@ struct PXPlayerScreen: View {
                         scheduleHide()
                     }
                 })
-                .tint(settings.theme.color)
+                .tint(.white)
 
                 Text(playback.duration.pxTimeText)
                     .font(.caption.monospacedDigit())
                     .frame(width: 52, alignment: .trailing)
             }
+            .foregroundStyle(.white)
 
             HStack(spacing: 18) {
                 Menu {
