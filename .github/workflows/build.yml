@@ -151,8 +151,10 @@ jobs:
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
           xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait \
             -PXAutoPlay "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" || true
-          sleep 7
+          sleep 3
           xcrun simctl io "$UDID" screenshot "player.png"
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "player-playing.png"
 
       - name: Collect crash reports
         if: always()
@@ -166,5 +168,5 @@ jobs:
           name: SamePlayer-simulator-screenshots
           path: |
             tab-*.png
-            player.png
+            player*.png
           if-no-files-found: warn
