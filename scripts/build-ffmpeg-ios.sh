@@ -3,7 +3,7 @@
 # 只保留 RTMP/RTSP/HLS/FLV/MP4 相关解封装 + H.264/AAC 解析，解码交给 VideoToolbox。
 set -euo pipefail
 
-VERSION="${FFMPEG_VERSION:-6.1.1}"
+VERSION="${FFMPEG_VERSION:-7.1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/vendor/ffmpeg"
 WORK="/tmp/ffmpeg-src"
