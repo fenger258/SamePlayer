@@ -46,6 +46,7 @@ final class PXFMPipeline {
 
     private var retryAllowed = true
     private var loggedFirstFrame = false
+    private var interruptDeadline: UnsafeMutablePointer<Double>?
 
     init() {
         displayLayer.videoGravity = .resizeAspect
@@ -55,12 +56,14 @@ final class PXFMPipeline {
     // MARK: - 对外控制
 
     func open(url: String, headers: [String: String] = [:]) {
-        stop()
-        running = true
-        paused = false
-        retryAllowed = true
         queue.async { [weak self] in
-            self?.start(url: url, headers: headers)
+            guard let self else { return }
+            self.teardown()
+            self.running = true
+            self.paused = false
+            self.retryAllowed = true
+            self.loggedFirstFrame = false
+            self.start(url: url, headers: headers)
         }
     }
 
@@ -137,7 +140,21 @@ final class PXFMPipeline {
 
         emit(.buffering(true))
 
-        var contextPointer: UnsafeMutablePointer<AVFormatContext>?
+        guard let allocated = avformat_alloc_context() else {
+            emit(.failed("内存不足"))
+            running = false
+            return
+        }
+        let deadline = UnsafeMutablePointer<Double>.allocate(capacity: 1)
+        deadline.pointee = CFAbsoluteTimeGetCurrent() + 12
+        interruptDeadline = deadline
+        allocated.pointee.interrupt_callback = AVIOInterruptCB(callback: { opaque in
+            guard let opaque else { return 0 }
+            let value = opaque.assumingMemoryBound(to: Double.self).pointee
+            return CFAbsoluteTimeGetCurrent() > value ? 1 : 0
+        }, opaque: UnsafeMutableRawPointer(deadline))
+
+        var contextPointer: UnsafeMutablePointer<AVFormatContext>? = allocated
         let openStatus = avformat_open_input(&contextPointer, url, nil, &options)
         av_dict_free(&options)
         guard openStatus >= 0, let opened = contextPointer else {
@@ -148,6 +165,7 @@ final class PXFMPipeline {
         }
         ctx = opened
 
+        deadline.pointee = CFAbsoluteTimeGetCurrent() + 12
         let infoStatus = avformat_find_stream_info(opened, nil)
         guard infoStatus >= 0 else {
             emit(.failed("读取流信息失败：\(PXFF.text(infoStatus))"))
@@ -200,6 +218,8 @@ final class PXFMPipeline {
 
         prepareAudio(openContext: opened, index: audioStream)
 
+        // 读流阶段不再受打开超时限制（直播可能长时间没有新包）
+        deadline.pointee = CFAbsoluteTimeGetCurrent() + 86_400
         emit(.ready(duration: duration, size: videoSize, live: isLive))
         emit(.buffering(false))
         emit(.playing(!paused))
@@ -395,6 +415,10 @@ final class PXFMPipeline {
         hasAudio = false
         if ctx != nil { avformat_close_input(&ctx) }
         ctx = nil
+        if let interruptDeadline {
+            interruptDeadline.deallocate()
+            self.interruptDeadline = nil
+        }
         videoIndex = -1
         audioIndex = -1
         DispatchQueue.main.async { [weak self] in

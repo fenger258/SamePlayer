@@ -215,13 +215,17 @@ jobs:
           echo "===== RTSP 播放 ====="
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
           xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtsp://127.0.0.1:8554/cam" || true
-          sleep 16
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "rtsp-early.png"
+          sleep 12
           xcrun simctl io "$UDID" screenshot "rtsp.png"
 
           echo "===== RTMP 播放 ====="
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
           xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtmp://127.0.0.1:1935/cam" || true
-          sleep 16
+          sleep 3
+          xcrun simctl io "$UDID" screenshot "rtmp-early.png"
+          sleep 12
           xcrun simctl io "$UDID" screenshot "rtmp.png"
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
 
@@ -245,6 +249,6 @@ jobs:
           path: |
             tab-*.png
             player*.png
-            rtsp.png
-            rtmp.png
+            rtsp*.png
+            rtmp*.png
           if-no-files-found: warn
