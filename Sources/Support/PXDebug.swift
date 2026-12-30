@@ -17,6 +17,11 @@ enum PXDebug {
         return URL(string: args[i + 1])
     }
 
+    /// `-PXStayPortrait 1` 播放器不强制横屏（仅用于截图/录屏自动化）
+    static var stayPortrait: Bool {
+        ProcessInfo.processInfo.arguments.contains("-PXStayPortrait")
+    }
+
     private static var didAutoPlay = false
 
     static func autoPlayIfNeeded(_ playback: PXPlaybackManager) {

@@ -79,8 +79,12 @@ struct PXPlayerScreen: View {
         }
         .animation(.easeInOut(duration: 0.2), value: showControls)
         .onAppear {
-            PXOrientation.lockLandscape()
-            isLandscape = true
+            if PXDebug.stayPortrait {
+                isLandscape = false
+            } else {
+                PXOrientation.lockLandscape()
+                isLandscape = true
+            }
             scheduleHide()
         }
         .onDisappear {

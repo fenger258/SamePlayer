@@ -10,6 +10,7 @@ struct PXScriptListView: View {
     @State private var addName = ""
     @State private var editing: PXScript?
     @State private var showKeySheet = false
+    @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
@@ -58,6 +59,7 @@ struct PXScriptListView: View {
                     }
                 }
             }
+            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
             .navigationTitle("脚本")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -68,7 +70,9 @@ struct PXScriptListView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    EditButton()
+                    Button(isEditing ? "完成" : "编辑") {
+                        withAnimation { isEditing.toggle() }
+                    }
                 }
             }
             .sheet(isPresented: $showAddSheet) { addSheet }

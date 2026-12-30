@@ -149,10 +149,12 @@ jobs:
             xcrun simctl io "$UDID" screenshot "tab-$i.png"
           done
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
-          xcrun simctl launch "$UDID" com.sameplayer.app \
+          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait \
             -PXAutoPlay "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8" || true
-          sleep 15
+          sleep 3
           xcrun simctl io "$UDID" screenshot "player.png"
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "player-2.png"
 
       - name: Collect crash reports
         if: always()
