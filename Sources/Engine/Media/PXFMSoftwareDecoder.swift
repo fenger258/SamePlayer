@@ -43,7 +43,8 @@ final class PXFMSoftwareDecoder {
             avcodec_free_context(&context)
             return nil
         }
-        PXLog.shared.append("PXFM 软解：初始化成功 extradata=\(extradata?.count ?? 0)B avcC=\(avcC)")
+        let head = (extradata ?? Data()).prefix(12).map { String(format: "%02x", $0) }.joined()
+        PXLog.shared.append("PXFM 软解：初始化成功 extradata=\(extradata?.count ?? 0)B avcC=\(avcC) 头=\(head)")
         context = ctx
         frame = av_frame_alloc()
         packet = av_packet_alloc()
@@ -75,7 +76,10 @@ final class PXFMSoftwareDecoder {
         }
         sent += 1
         guard sendStatus >= 0 else { return }
-        while avcodec_receive_frame(context, frame) >= 0 {
+        var lastStatus: Int32 = 0
+        while true {
+            lastStatus = avcodec_receive_frame(context, frame)
+            if lastStatus < 0 { break }
             received += 1
             if sent == 1 && received == 1 {
                 PXLog.shared.append("PXFM 软解出首帧：\(frame.pointee.width)x\(frame.pointee.height) fmt=\(frame.pointee.format)")
@@ -85,10 +89,16 @@ final class PXFMSoftwareDecoder {
             }
             av_frame_unref(frame)
         }
+        if sent <= 3 {
+            PXLog.shared.append("PXFM 软解第\(sent)包：\(data.count)B recv=\(lastStatus) 累计帧=\(received)")
+        }
     }
 
     private func makePixelBuffer(from frame: UnsafeMutablePointer<AVFrame>) -> CVPixelBuffer? {
         let pixelFormat = frame.pointee.format
+        if pixelFormat != AV_PIX_FMT_YUV420P.rawValue && pixelFormat != AV_PIX_FMT_YUVJ420P.rawValue {
+            PXLog.shared.append("PXFM 软解：像素格式 \(pixelFormat) 未处理")
+        }
         guard pixelFormat == AV_PIX_FMT_YUV420P.rawValue || pixelFormat == AV_PIX_FMT_YUVJ420P.rawValue else {
             PXLog.shared.append("PXFM 软解：暂不支持的像素格式 \(pixelFormat)")
             return nil
@@ -107,7 +117,10 @@ final class PXFMSoftwareDecoder {
         guard CVPixelBufferCreate(kCFAllocatorDefault, w, h,
                                   kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                                   attributes as CFDictionary, &pixelBuffer) == kCVReturnSuccess,
-              let buffer = pixelBuffer else { return nil }
+              let buffer = pixelBuffer else {
+            PXLog.shared.append("PXFM 软解：CVPixelBufferCreate 失败")
+            return nil
+        }
 
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
