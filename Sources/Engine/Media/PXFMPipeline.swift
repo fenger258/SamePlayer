@@ -301,7 +301,7 @@ final class PXFMPipeline {
 
     private func handleAudioPacket(_ packet: inout AVPacket) {
         guard hasAudio, let context = audioContext, let frame = audioFrame else { return }
-        guard avcodec_send_packet(context, packet) >= 0 else { return }
+        guard avcodec_send_packet(context, &packet) >= 0 else { return }
         while avcodec_receive_frame(context, frame) >= 0 {
             defer { av_frame_unref(frame) }
             guard frame.pointee.format == AV_SAMPLE_FMT_FLTP.rawValue,
@@ -363,10 +363,8 @@ final class PXFMPipeline {
         videoDecoder?.reset()
         videoDecoder = nil
         videoFormat = nil
-        if let audioContext { avcodec_free_context(&audioContext) }
-        audioContext = nil
-        if let audioFrame { av_frame_free(&audioFrame) }
-        audioFrame = nil
+        if audioContext != nil { avcodec_free_context(&audioContext) }
+        if audioFrame != nil { av_frame_free(&audioFrame) }
         audioOut?.stop()
         audioOut = nil
         hasAudio = false

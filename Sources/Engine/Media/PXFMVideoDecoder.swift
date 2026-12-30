@@ -70,6 +70,7 @@ final class PXFMVideoDecoder {
         var blockBuffer: CMBlockBuffer?
         let length = avcc.count
         var status = CMBlockBufferCreateWithMemoryBlock(allocator: kCFAllocatorDefault,
+                                                        memoryBlock: nil,
                                                         blockLength: length,
                                                         blockAllocator: kCFAllocatorDefault,
                                                         customBlockSource: nil,
