@@ -197,28 +197,36 @@ jobs:
                  -f lavfi -i sine=frequency=440:sample_rate=44100 \
                  -t 90 -c:v libx264 -preset ultrafast -tune zerolatency -g 25 \
                  -pix_fmt yuv420p -c:a aac -b:a 96k /tmp/live.mp4
-          echo "===== RTSP ====="
+
+          # 真正的流媒体服务器（RTSP + RTMP 同时对外）
+          URL=$(curl -s https://api.github.com/repos/bluenviron/mediamtx/releases/latest \
+                | python3 -c "import json,sys;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if 'darwin_arm64' in a['name']][0])")
+          curl -L "$URL" -o /tmp/mediamtx.tar.gz
+          mkdir -p /tmp/mtx && tar -xzf /tmp/mediamtx.tar.gz -C /tmp/mtx
+          xattr -dr com.apple.quarantine /tmp/mtx || true
+          ( cd /tmp/mtx && nohup ./mediamtx > mediamtx.log 2>&1 & )
+          sleep 5
+
+          # 用 ffmpeg 往服务器推一路 640x360 H.264 + AAC
           nohup ffmpeg -re -stream_loop -1 -i /tmp/live.mp4 -c copy -f rtsp \
-                -rtsp_flags listen rtsp://127.0.0.1:8554/live > rtsp.log 2>&1 &
-          sleep 3
+                -rtsp_transport tcp rtsp://127.0.0.1:8554/cam > pub.log 2>&1 &
+          sleep 8
+
+          echo "===== RTSP 播放 ====="
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
-          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtsp://127.0.0.1:8554/live" || true
-          sleep 14
+          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtsp://127.0.0.1:8554/cam" || true
+          sleep 16
           xcrun simctl io "$UDID" screenshot "rtsp.png"
+
+          echo "===== RTMP 播放 ====="
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
-          pkill -f "rtsp://127.0.0.1:8554" || true
-          sleep 1
-          echo "===== RTMP ====="
-          nohup ffmpeg -re -stream_loop -1 -i /tmp/live.mp4 -c copy -f flv -listen 1 \
-                rtmp://127.0.0.1:1935/live/test > rtmp.log 2>&1 &
-          sleep 3
-          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtmp://127.0.0.1:1935/live/test" || true
-          sleep 14
+          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtmp://127.0.0.1:1935/cam" || true
+          sleep 16
           xcrun simctl io "$UDID" screenshot "rtmp.png"
           xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
-          pkill -f "rtmp://127.0.0.1:1935" || true
-          echo "--- rtsp server log ---"; tail -25 rtsp.log
-          echo "--- rtmp server log ---"; tail -25 rtmp.log
+
+          echo "--- mediamtx ---"; tail -20 /tmp/mtx/mediamtx.log || true
+          echo "--- publisher ---"; tail -20 pub.log || true
 
       - name: Collect crash reports
         if: always()
