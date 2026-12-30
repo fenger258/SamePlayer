@@ -105,3 +105,56 @@ jobs:
             grep -E "error:" sim.log | head -60
             exit 1
           fi
+
+  smoke-test:
+    name: Simulator smoke test
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen || true
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Pick first iPhone simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[x for rt in d.values() for x in rt if x['name'].startswith('iPhone')];print(c[0]['udid'])")
+          echo "picked $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build for simulator
+        run: |
+          xcodebuild -project SamePlayer.xcodeproj -scheme SamePlayer -configuration Debug \
+            -destination "id=${{ steps.sim.outputs.udid }}" -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO build | tail -20
+
+      - name: Boot simulator
+        run: |
+          xcrun simctl boot "${{ steps.sim.outputs.udid }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.udid }}" -b
+
+      - name: Install and launch
+        run: |
+          APP=build-sim/Build/Products/Debug-iphonesimulator/SamePlayer.app
+          xcrun simctl install "${{ steps.sim.outputs.udid }}" "$APP"
+          xcrun simctl launch "${{ steps.sim.outputs.udid }}" com.sameplayer.app
+          sleep 12
+          xcrun simctl io "${{ steps.sim.outputs.udid }}" screenshot shot-home.png
+          xcrun simctl terminate "${{ steps.sim.outputs.udid }}" com.sameplayer.app || true
+
+      - name: Collect crash reports
+        if: always()
+        run: |
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null || true
+          tail -60 ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null || true
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamePlayer-simulator-screenshots
+          path: shot-home.png
+          if-no-files-found: warn
