@@ -20,17 +20,17 @@ enum PXCrypto {
         var output = Data(count: outputLength)
         var moved: size_t = 0
 
-        let status: CCCryptorStatus = output.withUnsafeMutableBytes { (outPtr: UnsafeMutableRawPointer) -> CCCryptorStatus in
-            data.withUnsafeBytes { (inPtr: UnsafeRawPointer) -> CCCryptorStatus in
-                key.withUnsafeBytes { (keyPtr: UnsafeRawPointer) -> CCCryptorStatus in
-                    iv.withUnsafeBytes { (ivPtr: UnsafeRawPointer) -> CCCryptorStatus in
+        let status = data.withUnsafeBytes { (inBuf: UnsafeRawBufferPointer) -> CCCryptorStatus in
+            key.withUnsafeBytes { (keyBuf: UnsafeRawBufferPointer) -> CCCryptorStatus in
+                iv.withUnsafeBytes { (ivBuf: UnsafeRawBufferPointer) -> CCCryptorStatus in
+                    output.withUnsafeMutableBytes { (outBuf: UnsafeMutableRawBufferPointer) -> CCCryptorStatus in
                         CCCrypt(encrypt ? CCOperation(kCCEncrypt) : CCOperation(kCCDecrypt),
                                 CCAlgorithm(kCCAlgorithmAES),
                                 CCOptions(kCCOptionPKCS7Padding),
-                                keyPtr, key.count,
-                                ivPtr,
-                                inPtr, data.count,
-                                outPtr, outputLength,
+                                keyBuf.baseAddress, key.count,
+                                ivBuf.baseAddress,
+                                inBuf.baseAddress, data.count,
+                                outBuf.baseAddress, outputLength,
                                 &moved)
                     }
                 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 
 enum PXDiagnostics {
     static func directorySize(_ url: URL) -> Int64 {
@@ -116,7 +117,7 @@ struct PXCryptoTestView: View {
                     .autocorrectionDisabled()
             }
 
-            Section("结果") {
+            Section {
                 Button {
                     let pass = key.isEmpty ? settings.signKey : key
                     guard !pass.isEmpty else {
@@ -139,6 +140,8 @@ struct PXCryptoTestView: View {
                 } label: {
                     Label("生成 HMAC-SHA256", systemImage: "number")
                 }
+            } header: {
+                Text("结果")
             } footer: {
                 Text("加密算法：AES-256-CBC + PKCS7，密钥由口令 SHA256 派生，随机 IV。密文格式为 iv:cipher（十六进制）。")
                     .font(.caption2)

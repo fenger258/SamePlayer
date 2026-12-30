@@ -56,7 +56,7 @@ final class PXiCloud: ObservableObject {
         available = FileManager.default.ubiquityIdentityToken != nil
     }
 
-    func statusText: String {
+    var statusText: String {
         if !PXSettings.shared.iCloudEnabled { return "未开启" }
         if !available { return "未登录 iCloud" }
         if let lastSync { return "上次同步 \(PXFormatter.date.string(from: lastSync))" }

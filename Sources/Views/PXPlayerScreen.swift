@@ -64,8 +64,8 @@ struct PXPlayerScreen: View {
                     .scaleEffect(1.4)
             }
 
-            if let error = playback.errorText {
-                errorOverlay(error)
+            if playback.errorText != nil {
+                errorOverlay
             }
 
             if showControls {

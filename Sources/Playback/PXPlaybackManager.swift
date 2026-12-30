@@ -264,7 +264,7 @@ final class PXPlaybackManager: NSObject, ObservableObject {
         }
         let time = output.itemTime(forHostTime: CACurrentMediaTime())
         if output.hasNewPixelBuffer(forItemTime: time), let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
-            if let image = PXCapture.image(from: buffer, orientation: .right) {
+            if let image = PXCapture.image(from: buffer) {
                 PXCapture.save(image: image, to: PXConfig.Directory.captures)
                 return
             }
