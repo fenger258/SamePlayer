@@ -1,0 +1,10 @@
+name: Perm Test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  ok:
+    runs-on: macos-15
+    steps:
+      - run: echo "workflow push ok"
