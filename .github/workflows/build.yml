@@ -23,6 +23,17 @@ jobs:
           xcode-select -p
           swift --version
 
+      - name: Restore FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg-ios.sh') }}
+
+      - name: Build FFmpeg if missing
+        run: |
+          chmod +x scripts/build-ffmpeg-ios.sh
+          bash scripts/build-ffmpeg-ios.sh
+
       - name: Install XcodeGen
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
@@ -85,6 +96,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Restore FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg-ios.sh') }}
+
+      - name: Build FFmpeg if missing
+        run: |
+          chmod +x scripts/build-ffmpeg-ios.sh
+          bash scripts/build-ffmpeg-ios.sh
+
       - name: Install XcodeGen
         run: brew install xcodegen || true
       - name: Generate project
@@ -112,6 +134,17 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Restore FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg-ios.sh') }}
+
+      - name: Build FFmpeg if missing
+        run: |
+          chmod +x scripts/build-ffmpeg-ios.sh
+          bash scripts/build-ffmpeg-ios.sh
 
       - name: Install XcodeGen
         run: brew install xcodegen || true

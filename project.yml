@@ -37,6 +37,19 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         SWIFT_EMIT_LOC_STRINGS: NO
         ENABLE_BITCODE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Engine/Media/PXFM-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/vendor/ffmpeg/include
+        LIBRARY_SEARCH_PATHS:
+          - $(SRCROOT)/vendor/ffmpeg/lib
+        OTHER_LDFLAGS:
+          - -lavformat
+          - -lavcodec
+          - -lavutil
+          - -lswresample
+          - -lz
+          - -lbz2
+          - -liconv
     info:
       path: Resources/Info.plist
       properties:

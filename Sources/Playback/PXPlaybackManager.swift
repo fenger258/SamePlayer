@@ -67,6 +67,10 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     @Published var queueIndex: Int = 0
     @Published var isRecording = false
     @Published var recordedSeconds: Double = 0
+    /// 当前是否走 FFmpeg 流式管线（RTMP/RTSP 等）
+    @Published private(set) var isStreamMode = false
+    @Published private(set) var streamSize: CGSize = .zero
+    private(set) var stream: PXFMPipeline?
 
     private(set) var currentURL: URL?
     private var currentHeaders: [String: String] = [:]
@@ -109,6 +113,12 @@ final class PXPlaybackManager: NSObject, ObservableObject {
         self.buffered = 0
         self.isPresented = true
 
+        if PXFF.isStreamURL(url) {
+            startStream(url: url, headers: headers)
+            return
+        }
+        stopStreamIfNeeded()
+
         let asset: AVURLAsset
         if headers.isEmpty {
             asset = AVURLAsset(url: url)
@@ -136,6 +146,62 @@ final class PXPlaybackManager: NSObject, ObservableObject {
         PXLog.shared.append("开始播放：\(self.title)")
     }
 
+    // MARK: - FFmpeg 流管线
+
+    private func startStream(url: URL, headers: [String: String]) {
+        stopStreamIfNeeded()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+
+        isStreamMode = true
+        errorText = nil
+        duration = 0
+        position = 0
+        isBuffering = true
+        isPlaying = false
+
+        let pipeline = PXFMPipeline()
+        stream = pipeline
+        pipeline.onEvent = { [weak self] event in
+            guard let self else { return }
+            switch event {
+            case .ready(let total, let size, let live):
+                self.duration = live ? 0 : total
+                self.streamSize = size
+                self.isBuffering = false
+                self.errorText = nil
+                PXLog.shared.append("流已连接：\(Int(size.width))x\(Int(size.height))\(live ? " 直播" : "")")
+            case .position(let seconds):
+                self.position = seconds
+            case .buffering(let on):
+                self.isBuffering = on
+            case .playing(let on):
+                self.isPlaying = on
+            case .failed(let message):
+                self.errorText = message
+                self.isBuffering = false
+                self.isPlaying = false
+                PXHUDCenter.shared.show(.error, message)
+            case .ended:
+                self.isPlaying = false
+                if !self.queue.isEmpty { self.playNext() }
+            }
+        }
+        pipeline.open(url: url.absoluteString, headers: headers)
+        pipeline.setGravity(aspect.gravity)
+        updateNowPlaying()
+        PXLog.shared.append("开始流播放：\(title)")
+    }
+
+    private func stopStreamIfNeeded() {
+        guard stream != nil else { return }
+        stream?.onEvent = nil
+        stream?.stop()
+        stream = nil
+        isStreamMode = false
+        streamSize = .zero
+    }
+
     func open(item: PXMediaItem, scriptID: String? = nil) {
         guard let url = item.playURL else {
             PXHUDCenter.shared.show(.error, "该条目没有播放地址")
@@ -146,6 +212,7 @@ final class PXPlaybackManager: NSObject, ObservableObject {
 
     func close() {
         stopRecordingIfNeeded()
+        stopStreamIfNeeded()
         player.pause()
         player.replaceCurrentItem(with: nil)
         isPresented = false
@@ -160,11 +227,16 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     }
 
     func resume() {
+        if let stream {
+            stream.play()
+            return
+        }
         player.play()
         applyRate()
     }
 
     func pause() {
+        stream?.pause()
         player.pause()
     }
 
@@ -173,6 +245,11 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        if let stream {
+            stream.seek(to: seconds)
+            position = max(0, seconds)
+            return
+        }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
         player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
@@ -184,6 +261,10 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     }
 
     func setRate(_ value: Float) {
+        if stream != nil {
+            PXHUDCenter.shared.show(.info, "直播/流媒体暂不支持变速")
+            return
+        }
         rate = value
         applyRate()
     }
@@ -191,6 +272,7 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     func setAspect(_ mode: PXAspectMode) {
         aspect = mode
         layerHost.playerLayer.videoGravity = mode.gravity
+        stream?.setGravity(mode.gravity)
     }
 
     func cycleAspect() {
@@ -243,6 +325,10 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     }
 
     func togglePiP() {
+        if stream != nil {
+            PXHUDCenter.shared.show(.info, "流播放暂不支持画中画")
+            return
+        }
         setupPiPIfNeeded()
         guard let pip = pipController else {
             PXHUDCenter.shared.show(.error, "当前设备不支持画中画")
@@ -258,6 +344,10 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     // MARK: - 截图 / 录像
 
     func captureScreenshot() {
+        if stream != nil {
+            PXHUDCenter.shared.show(.info, "流播放暂不支持截图")
+            return
+        }
         guard let item = player.currentItem, let output = videoOutput else {
             PXHUDCenter.shared.show(.error, "当前画面不可截取")
             return
@@ -283,6 +373,10 @@ final class PXPlaybackManager: NSObject, ObservableObject {
     }
 
     func toggleRecording() {
+        if stream != nil {
+            PXHUDCenter.shared.show(.info, "流播放暂不支持录像")
+            return
+        }
         if isRecording {
             stopRecordingIfNeeded()
             return

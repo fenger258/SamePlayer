@@ -20,6 +20,12 @@ echo "== 下载 ffmpeg $VERSION =="
 curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${VERSION}.tar.xz" -o /tmp/ffmpeg.tar.xz
 tar -xf /tmp/ffmpeg.tar.xz -C "$WORK" --strip-components=1
 
+# 新版 iOS SDK 已在 CoreMedia 里定义了 HEVC/VP9/AV1 的 codec type，
+# ffmpeg 头文件里的同名枚举会冲突，直接删掉这几行（引用仍解析到 SDK 常量）。
+if [ -f "$WORK/libavcodec/videotoolbox.c" ]; then
+  sed -i '' -e "/^enum { kCMVideoCodecType_/d" "$WORK/libavcodec/videotoolbox.c"
+fi
+
 CONFIG_FLAGS=(
   --disable-shared --enable-static
   --disable-programs --disable-doc --disable-debug --disable-asm

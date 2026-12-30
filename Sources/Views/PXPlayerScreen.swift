@@ -52,8 +52,13 @@ struct PXPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            PXVideoSurface(host: playback.layerHost)
-                .ignoresSafeArea()
+            if playback.isStreamMode, let pipeline = playback.stream {
+                PXFMVideoView(pipeline: pipeline)
+                    .ignoresSafeArea()
+            } else {
+                PXVideoSurface(host: playback.layerHost)
+                    .ignoresSafeArea()
+            }
 
             gestureLayer
 
@@ -356,6 +361,7 @@ struct PXPlayerScreen: View {
                     }
                 })
                 .tint(.white)
+                .disabled(playback.isStreamMode && playback.duration <= 0)
 
                 Text(playback.duration.pxTimeText)
                     .font(.caption.monospacedDigit())
