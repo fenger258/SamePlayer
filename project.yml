@@ -1,0 +1,81 @@
+name: SamePlayer
+options:
+  bundleIdPrefix: com.sameplayer
+  createIntermediateGroups: true
+  groupSortPosition: top
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_ENABLE_MODULES: YES
+    SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+targets:
+  SamePlayer:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_NAME: SamePlayer
+        PRODUCT_BUNDLE_IDENTIFIER: com.sameplayer.app
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "20"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        SWIFT_EMIT_LOC_STRINGS: NO
+        ENABLE_BITCODE: NO
+    info:
+      path: Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 同播
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+          - fetch
+        ITSAppUsesNonExemptEncryption: false
+        UIViewControllerBasedStatusBarAppearance: false
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: 局域网同看房间需要使用本地网络发现与连接附近的设备。
+        NSBonjourServices:
+          - _sameplayer._tcp
+          - _sameplayer._udp
+        NSCameraUsageDescription: 仅主动开启视频连麦时使用摄像头，纯观看视频不会访问相机。
+        NSMicrophoneUsageDescription: 仅主动开启语音连麦时使用麦克风，纯观看视频不会收音。
+        NSPhotoLibraryUsageDescription: 用于把您选择的图片、视频导入本地片库，仅在您主动触发导入时访问。
+        NSPhotoLibraryAddUsageDescription: 此权限用于将您选择的图片、视频保存至手机相册，仅在您主动触发保存操作时使用。
+        CFBundleURLTypes:
+          - CFBundleURLName: com.sameplayer.app
+            CFBundleURLSchemes:
+              - iplayer2
+              - sameplayer
