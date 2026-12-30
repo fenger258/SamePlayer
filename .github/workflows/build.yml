@@ -234,7 +234,7 @@ jobs:
 
           CONT=$(xcrun simctl get_app_container "$UDID" com.sameplayer.app data 2>/dev/null || true)
           echo "--- app log ($CONT) ---"
-          tail -60 "$CONT/Documents/pxlog.txt" 2>/dev/null || echo "no app log"
+          tail -160 "$CONT/Documents/pxlog.txt" 2>/dev/null || echo "no app log"
 
       - name: Collect crash reports
         if: always()
