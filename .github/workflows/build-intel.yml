@@ -1,0 +1,87 @@
+name: Build Unsigned IPA (Intel)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (unsigned)
+    runs-on: macos-13
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          swift --version
+
+      - name: Restore FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg-ios.sh') }}
+
+      - name: Build FFmpeg if missing
+        run: |
+          chmod +x scripts/build-ffmpeg-ios.sh
+          bash scripts/build-ffmpeg-ios.sh
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for device (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SamePlayer.xcodeproj \
+            -scheme SamePlayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*(Swift|unused)|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -q "BUILD SUCCEEDED" build.log; then
+            echo "===================== BUILD FAILED ====================="
+            grep -E "error:" build.log | head -80
+            exit 1
+          fi
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/SamePlayer.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "app bundle not found"; exit 1
+          fi
+          rm -rf Payload SamePlayer-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry SamePlayer-unsigned.ipa Payload
+          ls -lh SamePlayer-unsigned.ipa
+          shasum -a 256 SamePlayer-unsigned.ipa | tee checksum.txt
+          du -sh Payload/SamePlayer.app
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamePlayer-unsigned-ipa
+          path: |
+            SamePlayer-unsigned.ipa
+            checksum.txt
+            build.log
+          if-no-files-found: error
+          retention-days: 30
