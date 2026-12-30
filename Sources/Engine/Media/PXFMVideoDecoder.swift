@@ -25,6 +25,9 @@ final class PXFMVideoDecoder {
 
         var record = VTDecompressionOutputCallbackRecord(
             decompressionOutputCallback: { refcon, _, status, _, imageBuffer, pts, _ in
+                if status != noErr {
+                    PXLog.shared.append("PXFM 解码回调失败 status=\(status)")
+                }
                 guard status == noErr, let refcon, let imageBuffer else { return }
                 let decoder = Unmanaged<PXFMVideoDecoder>.fromOpaque(refcon).takeUnretainedValue()
                 decoder.deliver(imageBuffer, pts: pts)
@@ -38,6 +41,7 @@ final class PXFMVideoDecoder {
             kCVPixelBufferMetalCompatibilityKey as String: true
         ]
 
+        PXLog.shared.append("PXFM 建立 VT 会话前：nalLength=\(nalLengthSize)")
         let status = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault,
                                                   formatDescription: fd,
                                                   decoderSpecification: nil,

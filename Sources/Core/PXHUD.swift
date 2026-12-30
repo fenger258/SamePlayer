@@ -109,6 +109,25 @@ final class PXLog: ObservableObject {
                 self.lines.removeFirst(self.lines.count - self.limit)
             }
         }
+        NSLog("[SamePlayer] \(text)")
+        queue.async { Self.persist(line) }
+    }
+
+    /// 追加写入 Documents/pxlog.txt，便于真机/CI 排障
+    private static func persist(_ line: String) {
+        let url = PXConfig.Directory.documents.appendingPathComponent("pxlog.txt")
+        guard let data = (line + "\n").data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            handle.seekToEndOfFile()
+            handle.write(data)
+            if handle.offsetInFile > 2_000_000 {
+                // 简单截断，避免无限增长
+                try? handle.truncate(atOffset: 0)
+            }
+        } else {
+            try? data.write(to: url)
+        }
     }
 
     func clear() {

@@ -45,6 +45,7 @@ final class PXFMPipeline {
     private(set) var videoSize: CGSize = .zero
 
     private var retryAllowed = true
+    private var loggedFirstFrame = false
 
     init() {
         displayLayer.videoGravity = .resizeAspect
@@ -119,6 +120,7 @@ final class PXFMPipeline {
 
     private func start(url: String, headers: [String: String]) {
         avformat_network_init()
+        PXLog.shared.append("PXFM 打开：\(url)")
 
         var options: OpaquePointer?
         let scheme = URL(string: url)?.scheme?.lowercased() ?? ""
@@ -139,6 +141,7 @@ final class PXFMPipeline {
         let openStatus = avformat_open_input(&contextPointer, url, nil, &options)
         av_dict_free(&options)
         guard openStatus >= 0, let opened = contextPointer else {
+            PXLog.shared.append("PXFM 连接失败：\(PXFF.text(openStatus))")
             emit(.failed("无法连接：\(PXFF.text(openStatus))"))
             running = false
             return
@@ -152,6 +155,7 @@ final class PXFMPipeline {
             return
         }
 
+        PXLog.shared.append("PXFM 流信息：共 \(opened.pointee.nb_streams) 轨")
         let videoStream = av_find_best_stream(opened, AVMEDIA_TYPE_VIDEO, -1, -1, nil, 0)
         let audioStream = av_find_best_stream(opened, AVMEDIA_TYPE_AUDIO, -1, -1, nil, 0)
         videoIndex = videoStream
@@ -176,6 +180,7 @@ final class PXFMPipeline {
         }
 
         let extradata = PXFF.data(codecpar.pointee.extradata, size: codecpar.pointee.extradata_size)
+        PXLog.shared.append("PXFM 视频：\(codecpar.pointee.width)x\(codecpar.pointee.height) extradata=\(extradata?.count ?? 0)B")
         let decoder = PXFMVideoDecoder()
         guard decoder.prepare(extradata: extradata, onFrame: { [weak self] buffer, pts in
             self?.handleDecodedFrame(buffer, pts: pts)
@@ -186,6 +191,7 @@ final class PXFMPipeline {
         }
         videoDecoder = decoder
         videoSize = CGSize(width: CGFloat(decoder.width), height: CGFloat(decoder.height))
+        PXLog.shared.append("PXFM VideoToolbox 会话就绪：\(decoder.width)x\(decoder.height)")
 
         // 时长为 0 或不可知视为直播流
         let rawDuration = opened.pointee.duration
@@ -234,15 +240,24 @@ final class PXFMPipeline {
 
     private func readLoop() {
         var consecutiveMisses = 0
+        var stallSince = Date()
+        var stallLogged = false
+        var packetCount = 0
+        var lastBeat = Date()
 
         while running {
             if paused {
                 usleep(20_000)
                 continue
             }
-            if !displayLayer.isReadyForMoreMediaData {
-                usleep(8_000)
+            if displayLayer.isReadyForMoreMediaData {
+                stallSince = Date()
+            } else if Date().timeIntervalSince(stallSince) < 1.5 {
+                usleep(5_000)
                 continue
+            } else if !stallLogged {
+                stallLogged = true
+                PXLog.shared.append("PXFM 显示层长时间未就绪（status=\(displayLayer.status.rawValue) attached=\(displayLayer.superlayer != nil)），继续读取并丢弃显示")
             }
             guard let ctx else { break }
 
@@ -274,6 +289,11 @@ final class PXFMPipeline {
                 handleVideoPacket(&packet)
             } else if packet.stream_index == audioIndex {
                 handleAudioPacket(&packet)
+            }
+            packetCount += 1
+            if Date().timeIntervalSince(lastBeat) > 3 {
+                lastBeat = Date()
+                PXLog.shared.append("PXFM 已读 \(packetCount) 包，位置 \(String(format: "%.1f", lastPosition))s")
             }
             av_packet_unref(&packet)
         }
@@ -338,7 +358,12 @@ final class PXFMPipeline {
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            if !self.loggedFirstFrame {
+                self.loggedFirstFrame = true
+                PXLog.shared.append("PXFM 首帧显示：\(CMTimeGetSeconds(pts))s，显示层 attached=\(self.displayLayer.superlayer != nil)")
+            }
             if self.displayLayer.status == .failed {
+                PXLog.shared.append("PXFM 显示层失败：\(String(describing: self.displayLayer.error))")
                 self.displayLayer.flushAndRemoveImage()
             }
             self.displayLayer.enqueue(sample)
