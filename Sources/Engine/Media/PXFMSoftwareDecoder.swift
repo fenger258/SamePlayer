@@ -4,8 +4,8 @@ import CoreVideo
 
 /// FFmpeg 软件解码 H.264 的后备路径。
 /// VideoToolbox 不可用时（例如模拟器没有 H264 解码插件，或遇到不支持的码流）
-/// 自动降级到 libavcodec 解码，再转成 CVPixelBuffer 交给同一个显示层，
-/// 保证真机优先走「VideoToolbox 零拷贝」的原版管线，模拟器 / 异常码流也能出画面。
+/// 自动降级到 libavcodec 解码，再转成 CVPixelBuffer 交给同一个显示层：
+/// 真机优先走「VideoToolbox 零拷贝」的原版管线，模拟器 / 异常码流也能出画面。
 final class PXFMSoftwareDecoder {
 
     private var context: UnsafeMutablePointer<AVCodecContext>?
@@ -13,10 +13,11 @@ final class PXFMSoftwareDecoder {
     private var packet: UnsafeMutablePointer<AVPacket>?
     private let onFrame: (CVPixelBuffer, CMTime) -> Void
     private let avcC: Bool
-    private var width = 0
-    private var height = 0
     private var sent = 0
     private var received = 0
+    private var loggedDrain = false
+
+    private static let eagain: Int32 = -35
 
     init?(extradata: Data?, avcC: Bool, onFrame: @escaping (CVPixelBuffer, CMTime) -> Void) {
         self.onFrame = onFrame
@@ -36,15 +37,12 @@ final class PXFMSoftwareDecoder {
                 ctx.pointee.extradata_size = Int32(size)
             }
         }
-        ctx.pointee.thread_count = 2
         let openStatus = avcodec_open2(ctx, codec, nil)
         guard openStatus >= 0 else {
             PXLog.shared.append("PXFM 软解：avcodec_open2 失败 \(openStatus)")
             avcodec_free_context(&context)
             return nil
         }
-        let head = (extradata ?? Data()).prefix(12).map { String(format: "%02x", $0) }.joined()
-        PXLog.shared.append("PXFM 软解：初始化成功 extradata=\(extradata?.count ?? 0)B avcC=\(avcC) 头=\(head)")
         context = ctx
         frame = av_frame_alloc()
         packet = av_packet_alloc()
@@ -59,10 +57,16 @@ final class PXFMSoftwareDecoder {
     }
 
     func decode(avcc: Data, annexB: Data, pts: CMTime) {
-        guard let context, let frame, let packetPointer = packet else { return }
         let data = avcC ? avcc : annexB
         guard !data.isEmpty else { return }
-        if av_new_packet(packetPointer, Int32(data.count)) < 0 { return }
+        pump(data, pts: pts)
+    }
+
+    // MARK: - 送包 / 收帧
+
+    private func pump(_ data: Data, pts: CMTime) {
+        guard let context, let packetPointer = packet else { return }
+        guard av_new_packet(packetPointer, Int32(data.count)) >= 0 else { return }
         data.withUnsafeBytes { raw in
             if let base = raw.baseAddress, let dest = packetPointer.pointee.data {
                 memcpy(dest, base, data.count)
@@ -70,18 +74,37 @@ final class PXFMSoftwareDecoder {
         }
         defer { av_packet_unref(packetPointer) }
 
-        let sendStatus = avcodec_send_packet(context, packetPointer)
-        if sent == 0 {
-            PXLog.shared.append("PXFM 软解首包：\(data.count)B send=\(sendStatus)")
+        var status = avcodec_send_packet(context, packetPointer)
+        var retries = 0
+        while status == Self.eagain, retries < 30 {
+            drain(pts: pts)
+            status = avcodec_send_packet(context, packetPointer)
+            retries += 1
         }
         sent += 1
-        guard sendStatus >= 0 else { return }
-        var lastStatus: Int32 = 0
+        if status < 0, status != Self.eagain, sent <= 5 {
+            PXLog.shared.append("PXFM 软解送包失败 status=\(status) 第\(sent)次")
+        }
+        drain(pts: pts)
+    }
+
+    @discardableResult
+    private func drain(pts: CMTime) -> Int {
+        guard let context, let frame else { return 0 }
+        var produced = 0
         while true {
-            lastStatus = avcodec_receive_frame(context, frame)
-            if lastStatus < 0 { break }
+            let status = avcodec_receive_frame(context, frame)
+            if status == Self.eagain { break }
+            if status < 0 {
+                if !loggedDrain {
+                    loggedDrain = true
+                    PXLog.shared.append("PXFM 软解收帧结束 status=\(status)")
+                }
+                break
+            }
+            produced += 1
             received += 1
-            if sent == 1 && received == 1 {
+            if received == 1 {
                 PXLog.shared.append("PXFM 软解出首帧：\(frame.pointee.width)x\(frame.pointee.height) fmt=\(frame.pointee.format)")
             }
             if let buffer = makePixelBuffer(from: frame) {
@@ -89,25 +112,20 @@ final class PXFMSoftwareDecoder {
             }
             av_frame_unref(frame)
         }
-        if sent <= 3 {
-            PXLog.shared.append("PXFM 软解第\(sent)包：\(data.count)B recv=\(lastStatus) 累计帧=\(received)")
-        }
+        return produced
     }
+
+    // MARK: - AVFrame(yuv420p) → CVPixelBuffer(NV12 视频范围)
 
     private func makePixelBuffer(from frame: UnsafeMutablePointer<AVFrame>) -> CVPixelBuffer? {
         let pixelFormat = frame.pointee.format
-        if pixelFormat != AV_PIX_FMT_YUV420P.rawValue && pixelFormat != AV_PIX_FMT_YUVJ420P.rawValue {
-            PXLog.shared.append("PXFM 软解：像素格式 \(pixelFormat) 未处理")
-        }
         guard pixelFormat == AV_PIX_FMT_YUV420P.rawValue || pixelFormat == AV_PIX_FMT_YUVJ420P.rawValue else {
-            PXLog.shared.append("PXFM 软解：暂不支持的像素格式 \(pixelFormat)")
+            PXLog.shared.append("PXFM 软解：像素格式 \(pixelFormat) 未处理")
             return nil
         }
         let w = Int(frame.pointee.width)
         let h = Int(frame.pointee.height)
         guard w > 0, h > 0 else { return nil }
-        width = w
-        height = h
 
         var pixelBuffer: CVPixelBuffer?
         let attributes: [String: Any] = [
