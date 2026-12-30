@@ -131,7 +131,7 @@ jobs:
   smoke-test:
     name: Simulator smoke test
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -189,6 +189,37 @@ jobs:
           sleep 8
           xcrun simctl io "$UDID" screenshot "player-playing.png"
 
+      - name: RTSP / RTMP loopback test
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          brew install ffmpeg
+          ffmpeg -y -f lavfi -i testsrc2=size=640x360:rate=25 \
+                 -f lavfi -i sine=frequency=440:sample_rate=44100 \
+                 -t 90 -c:v libx264 -preset ultrafast -tune zerolatency -g 25 \
+                 -pix_fmt yuv420p -c:a aac -b:a 96k /tmp/live.mp4
+          echo "===== RTSP ====="
+          nohup ffmpeg -re -stream_loop -1 -i /tmp/live.mp4 -c copy -f rtsp \
+                -rtsp_flags listen rtsp://127.0.0.1:8554/live > rtsp.log 2>&1 &
+          sleep 3
+          xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
+          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtsp://127.0.0.1:8554/live" || true
+          sleep 14
+          xcrun simctl io "$UDID" screenshot "rtsp.png"
+          xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
+          pkill -f "rtsp://127.0.0.1:8554" || true
+          sleep 1
+          echo "===== RTMP ====="
+          nohup ffmpeg -re -stream_loop -1 -i /tmp/live.mp4 -c copy -f flv -listen 1 \
+                rtmp://127.0.0.1:1935/live/test > rtmp.log 2>&1 &
+          sleep 3
+          xcrun simctl launch "$UDID" com.sameplayer.app -PXStayPortrait -PXAutoPlay "rtmp://127.0.0.1:1935/live/test" || true
+          sleep 14
+          xcrun simctl io "$UDID" screenshot "rtmp.png"
+          xcrun simctl terminate "$UDID" com.sameplayer.app >/dev/null 2>&1 || true
+          pkill -f "rtmp://127.0.0.1:1935" || true
+          echo "--- rtsp server log ---"; tail -25 rtsp.log
+          echo "--- rtmp server log ---"; tail -25 rtmp.log
+
       - name: Collect crash reports
         if: always()
         run: |
@@ -202,4 +233,6 @@ jobs:
           path: |
             tab-*.png
             player*.png
+            rtsp.png
+            rtmp.png
           if-no-files-found: warn
