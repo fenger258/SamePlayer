@@ -40,6 +40,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Engine/Media/PXFM-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/vendor/ffmpeg/include
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]":
           - $(SRCROOT)/vendor/ffmpeg/device/lib
         "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]":
