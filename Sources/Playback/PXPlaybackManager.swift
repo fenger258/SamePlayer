@@ -273,7 +273,7 @@ final class PXPlaybackManager: NSObject, ObservableObject {
         let generator = AVAssetImageGenerator(asset: item.asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = CMTime.zero
-        generator.requestedTimeToleranceAfter: .zero
+        generator.requestedTimeToleranceAfter = CMTime.zero
         let target = CMTime(seconds: max(0, position), preferredTimescale: 600)
         if let cg = try? generator.copyCGImage(at: target, actualTime: nil) {
             PXCapture.save(image: UIImage(cgImage: cg), to: PXConfig.Directory.captures)
