@@ -40,8 +40,10 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Engine/Media/PXFM-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/vendor/ffmpeg/include
-        LIBRARY_SEARCH_PATHS:
-          - $(SRCROOT)/vendor/ffmpeg/lib
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]":
+          - $(SRCROOT)/vendor/ffmpeg/device/lib
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]":
+          - $(SRCROOT)/vendor/ffmpeg/simulator/lib
         OTHER_LDFLAGS:
           - -lavformat
           - -lavcodec

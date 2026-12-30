@@ -41,7 +41,7 @@ CONFIG_FLAGS=(
 )
 
 build() {
-  local sdk="$1" tag="$2" minver="$3"
+  local sdk="$1" tag="$2" minflag="$3"
   local sysroot cc prefix
   sysroot="$(xcrun -sdk "$sdk" --show-sdk-path)"
   cc="$(xcrun -sdk "$sdk" -find clang)"
@@ -53,26 +53,24 @@ build() {
     --target-os=darwin --arch=arm64 --cpu=apple-a12 \
     --cc="$cc" --cxx="$(xcrun -sdk "$sdk" -find clang++)" \
     --enable-cross-compile --sysroot="$sysroot" \
-    --extra-cflags="-arch arm64 -mios-version-min=$minver -fembed-bitcode-marker" \
-    --extra-ldflags="-arch arm64 -mios-version-min=$minver" \
+    --extra-cflags="-arch arm64 $minflag" \
+    --extra-ldflags="-arch arm64 $minflag" \
     "${CONFIG_FLAGS[@]}" >/tmp/configure-$tag.log 2>&1 || { tail -40 /tmp/configure-$tag.log; exit 1; }
   make -j"$JOBS" >/tmp/make-$tag.log 2>&1 || { tail -60 /tmp/make-$tag.log; exit 1; }
   make install >/tmp/install-$tag.log 2>&1
 }
 
 cd "$WORK"
-build iphoneos device 16.0
-build iphonesimulator simulator 16.0
+build iphoneos device "-mios-version-min=16.0"
+build iphonesimulator simulator "-mios-simulator-version-min=16.0"
 
-echo "== 合成通用静态库 =="
-mkdir -p "$OUT/lib"
-for lib in libavformat libavcodec libavutil libswresample; do
-  lipo -create "$OUT/device/lib/$lib.a" "$OUT/simulator/lib/$lib.a" -output "$OUT/lib/$lib.a"
-done
-# 合并头文件（两个 SDK 头文件一致，取 device 目录）
+# 头文件两边一致，统一一份
 rm -rf "$OUT/include"
 cp -R "$OUT/device/include" "$OUT/include"
 
 echo "== 完成 =="
-lipo -info "$OUT/lib/libavformat.a"
-du -sh "$OUT/lib" "$OUT/include"
+for tag in device simulator; do
+  echo "-- $tag --"
+  ls -lh "$OUT/$tag/lib/"*.a
+done
+du -sh "$OUT/device" "$OUT/simulator" "$OUT/include"
