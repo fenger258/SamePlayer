@@ -84,7 +84,10 @@ Resources            Assets、Info.plist
 
 ## 与 iPlayer 2.1.6 的差异
 
-1. **播放内核**：原版是 AVPlayer + 自研 demux/`video_dec`/VideoToolbox 零拷贝双管线，本工程只用 AVPlayer，因此 RTMP/RTSP 这类非 HLS 协议不支持（HLS、mp4、m3u8、本地文件均正常）。
+1. **播放内核**：HLS / mp4 / m3u8 / 本地文件仍走 AVPlayer；RTMP、RTSP（含 rtmps/rtsps）走自建的 FFmpeg 管线——FFmpeg 解封装 → H.264 交 VideoToolbox 硬解 → `AVSampleBufferDisplayLayer` 零拷贝渲染，AAC 由 FFmpeg 解出后交 AVAudioEngine 播放，结构与原版 `demux → video_dec → VideoToolbox` 一致。
+   - 原版的 `video_dec.framework` / `Agoraffmpeg.framework` 是原作者与声网的商业二进制，未搬入本工程，改用开源 FFmpeg 自行交叉编译（`scripts/build-ffmpeg-ios.sh`）。
+   - 真机优先用 VideoToolbox；模拟器或异常码流下 VideoToolbox 不可用时自动降级到 libavcodec 软解。
+   - 已知限制：只支持 H.264 视频轨（不含 HEVC）、流模式下截图/录像/画中画/变速暂不可用。
 2. **连麦**：原版用声网 AgoraRtcKit + `artc://` 房间，本工程改为局域网同看，不需要 App ID 与云端服务。
 3. **录像**：只写视频轨，音轨需要额外 audio tap。
 4. **订阅**：产品 ID 为占位，需在 App Store Connect 创建后才能拉起内购。
