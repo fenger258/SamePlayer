@@ -24,15 +24,15 @@ struct PXHomeView: View {
                 .navigationTitle(titleText)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbarContent }
-                .task { loadIfNeeded() }
-                .onChange(of: items) { newItems in
-                    if settings.onlineProbe {
-                        probe.probe(newItems.map { $0.address })
-                    }
-                }
-                .sheet(isPresented: $showLinkInput) {
-                    linkInputSheet
-                }
+        }
+        .task { loadIfNeeded() }
+        .onChange(of: items) { newItems in
+            if settings.onlineProbe {
+                probe.probe(newItems.map { $0.address })
+            }
+        }
+        .sheet(isPresented: $showLinkInput) {
+            linkInputSheet
         }
     }
 
@@ -74,6 +74,12 @@ struct PXHomeView: View {
                     engine.reloadCurrent()
                 }
             }
+        } else if page == nil {
+            VStack(spacing: 14) {
+                ProgressView()
+                Text("正在准备脚本…").font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let page {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 12) {

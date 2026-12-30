@@ -3,7 +3,7 @@ import SwiftUI
 struct PXRootView: View {
     @EnvironmentObject private var settings: PXSettings
     @EnvironmentObject private var playback: PXPlaybackManager
-    @State private var selection: Int = 0
+    @State private var selection: Int = PXDebug.initialTab
 
     var body: some View {
         TabView(selection: $selection) {
@@ -29,6 +29,7 @@ struct PXRootView: View {
         }
         .preferredColorScheme(settings.appearance.colorScheme)
         .overlay(alignment: .top) { PXHUDView() }
+        .onAppear { PXDebug.autoPlayIfNeeded(playback) }
         .fullScreenCover(isPresented: $playback.isPresented) {
             PXPlayerScreen()
                 .environmentObject(playback)
