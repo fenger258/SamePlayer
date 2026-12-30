@@ -34,7 +34,7 @@ CONFIG_FLAGS=(
   --disable-everything
   --enable-protocol=file,http,tcp,udp,rtmp,rtsp,rtp,srtp,crypto,data
   --enable-demuxer=flv,live_flv,rtmp,rtsp,sdp,mov,matroska,mpegts,h264,aac,mp3,hls
-  --enable-decoder=aac,mp3,pcm_s16le
+  --enable-decoder=h264,aac,mp3,pcm_s16le
   --enable-parser=h264,aac,mpegaudio,flv
   --enable-bsf=h264_mp4toannexb,aac_adtstoasc
   --enable-swresample

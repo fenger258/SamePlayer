@@ -7,6 +7,10 @@ import VideoToolbox
 final class PXFMVideoDecoder {
 
     private var session: VTDecompressionSession?
+    private var software: PXFMSoftwareDecoder?
+    private var useSoftware = false
+    private var extradataCache: Data?
+    private var extradataIsAvcC = true
     private var formatDescription: CMFormatDescription?
     private var nalLengthSize: Int = 4
     private static var loggedSample = false
@@ -22,9 +26,13 @@ final class PXFMVideoDecoder {
 
     /// 用 extradata（avcC 或 Annex-B）建立解码会话
     func prepare(extradata: Data?, onFrame: @escaping (CVPixelBuffer, CMTime) -> Void) -> Bool {
-        guard let fd = makeFormatDescription(extradata: extradata) else { return false }
-        formatDescription = fd
         self.onFrame = onFrame
+        extradataCache = extradata
+        extradataIsAvcC = (extradata?.count ?? 0) > 4 && (extradata?[extradata!.startIndex] == 1)
+        guard let fd = makeFormatDescription(extradata: extradata) else {
+            return activateSoftware(reason: "参数集解析失败")
+        }
+        formatDescription = fd
         width = CMVideoFormatDescriptionGetDimensions(fd).width
         height = CMVideoFormatDescriptionGetDimensions(fd).height
 
@@ -58,7 +66,23 @@ final class PXFMVideoDecoder {
                                                   imageBufferAttributes: attributes as CFDictionary,
                                                   outputCallback: &record,
                                                   decompressionSessionOut: &session)
-        return status == noErr && session != nil
+        if status != noErr || session == nil {
+            return activateSoftware(reason: "VideoToolbox 会话创建失败 status=\(status)")
+        }
+        return true
+    }
+
+    /// 切到 FFmpeg 软件解码
+    @discardableResult
+    private func activateSoftware(reason: String) -> Bool {
+        if useSoftware, software != nil { return true }
+        guard let onFrame else { return false }
+        if let session { VTDecompressionSessionWaitForAsynchronousFrames(session) }
+        session = nil
+        useSoftware = true
+        software = PXFMSoftwareDecoder(extradata: extradataCache, avcC: extradataIsAvcC, onFrame: onFrame)
+        PXLog.shared.append("PXFM 切换软件解码：\(reason)")
+        return software != nil
     }
 
     func reset() {
@@ -66,6 +90,8 @@ final class PXFMVideoDecoder {
             VTDecompressionSessionWaitForAsynchronousFrames(session)
         }
         session = nil
+        software = nil
+        useSoftware = false
         formatDescription = nil
         onFrame = nil
     }
@@ -78,8 +104,16 @@ final class PXFMVideoDecoder {
     func decode(payload: Data, pts: CMTime, isKeyframe: Bool) {
         guard let session, let fd = formatDescription, !payload.isEmpty else { return }
 
+        if !useSoftware, decodeOK == 0, decodeFailures >= 4 {
+            activateSoftware(reason: "VideoToolbox 连续解码失败 \(decodeFailures) 次")
+        }
+
         let avcc = Self.toAVCC(payload, lengthSize: nalLengthSize)
         guard !avcc.isEmpty else { return }
+        if useSoftware {
+            software?.decode(avcc: avcc, annexB: payload, pts: pts)
+            return
+        }
         let types = Self.nalTypes(avcc, lengthSize: nalLengthSize)
         let key = isKeyframe || types.contains(5) || (types.contains(7) && types.contains(8))
         if key { keyFrames += 1 }
