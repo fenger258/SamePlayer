@@ -15,11 +15,16 @@ final class PXFMSoftwareDecoder {
     private let avcC: Bool
     private var width = 0
     private var height = 0
+    private var sent = 0
+    private var received = 0
 
     init?(extradata: Data?, avcC: Bool, onFrame: @escaping (CVPixelBuffer, CMTime) -> Void) {
         self.onFrame = onFrame
         self.avcC = avcC
-        guard let codec = avcodec_find_decoder(AV_CODEC_ID_H264) else { return nil }
+        guard let codec = avcodec_find_decoder(AV_CODEC_ID_H264) else {
+            PXLog.shared.append("PXFM 软解：avcodec_find_decoder(H264) 为空（静态库未包含 h264 解码器）")
+            return nil
+        }
         guard let ctx = avcodec_alloc_context3(codec) else { return nil }
         if let extra = extradata, !extra.isEmpty {
             let size = extra.count
@@ -32,10 +37,13 @@ final class PXFMSoftwareDecoder {
             }
         }
         ctx.pointee.thread_count = 2
-        guard avcodec_open2(ctx, codec, nil) >= 0 else {
+        let openStatus = avcodec_open2(ctx, codec, nil)
+        guard openStatus >= 0 else {
+            PXLog.shared.append("PXFM 软解：avcodec_open2 失败 \(openStatus)")
             avcodec_free_context(&context)
             return nil
         }
+        PXLog.shared.append("PXFM 软解：初始化成功 extradata=\(extradata?.count ?? 0)B avcC=\(avcC)")
         context = ctx
         frame = av_frame_alloc()
         packet = av_packet_alloc()
@@ -61,8 +69,17 @@ final class PXFMSoftwareDecoder {
         }
         defer { av_packet_unref(packetPointer) }
 
-        guard avcodec_send_packet(context, packetPointer) >= 0 else { return }
+        let sendStatus = avcodec_send_packet(context, packetPointer)
+        if sent == 0 {
+            PXLog.shared.append("PXFM 软解首包：\(data.count)B send=\(sendStatus)")
+        }
+        sent += 1
+        guard sendStatus >= 0 else { return }
         while avcodec_receive_frame(context, frame) >= 0 {
+            received += 1
+            if sent == 1 && received == 1 {
+                PXLog.shared.append("PXFM 软解出首帧：\(frame.pointee.width)x\(frame.pointee.height) fmt=\(frame.pointee.format)")
+            }
             if let buffer = makePixelBuffer(from: frame) {
                 onFrame(buffer, pts)
             }
