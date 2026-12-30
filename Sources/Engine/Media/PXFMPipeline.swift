@@ -313,7 +313,7 @@ final class PXFMPipeline {
             packetCount += 1
             if Date().timeIntervalSince(lastBeat) > 3 {
                 lastBeat = Date()
-                PXLog.shared.append("PXFM 已读 \(packetCount) 包，位置 \(String(format: "%.1f", lastPosition))s")
+                PXLog.shared.append("PXFM 已读 \(packetCount) 包，位置 \(String(format: "%.1f", lastPosition))s，\(videoDecoder?.stats ?? "")")
             }
             av_packet_unref(&packet)
         }

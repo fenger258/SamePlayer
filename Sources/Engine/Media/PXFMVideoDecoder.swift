@@ -12,6 +12,8 @@ final class PXFMVideoDecoder {
     private static var loggedSample = false
     private var decodeFailures = 0
     private var decodeOK = 0
+    private(set) var keyFrames = 0
+    var stats: String { "关键帧\(keyFrames) 成功\(decodeOK) 失败\(decodeFailures)" }
     private var onFrame: ((CVPixelBuffer, CMTime) -> Void)?
     private(set) var width: Int32 = 0
     private(set) var height: Int32 = 0
@@ -78,9 +80,15 @@ final class PXFMVideoDecoder {
 
         let avcc = Self.toAVCC(payload, lengthSize: nalLengthSize)
         guard !avcc.isEmpty else { return }
+        let types = Self.nalTypes(avcc, lengthSize: nalLengthSize)
+        let key = isKeyframe || types.contains(5) || (types.contains(7) && types.contains(8))
+        if key { keyFrames += 1 }
         if !Self.loggedSample {
             Self.loggedSample = true
-            PXLog.shared.append("PXFM 首包：\(payload.count)B key=\(isKeyframe) 帧头=" + payload.prefix(12).map { String(format: "%02x", $0) }.joined())
+            PXLog.shared.append("PXFM 首包：\(payload.count)B key=\(key) 类型=\(types) 帧头=" + payload.prefix(12).map { String(format: "%02x", $0) }.joined())
+        }
+        if key, keyFrames == 1 {
+            PXLog.shared.append("PXFM 首个关键帧：\(payload.count)B 类型=\(types)")
         }
 
         var blockBuffer: CMBlockBuffer?
@@ -118,7 +126,7 @@ final class PXFMVideoDecoder {
                                            sampleBufferOut: &sampleBuffer)
         guard status == noErr, let sample = sampleBuffer else { return }
 
-        if !isKeyframe, let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
+        if !key, let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
            CFArrayGetCount(attachments) > 0 {
             let dict = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
             CFDictionarySetValue(dict,
@@ -215,6 +223,21 @@ final class PXFMVideoDecoder {
         if looksLikeAVCC(data, lengthSize: lengthSize) { return data }
         // 既不是 Annex-B 也不是合法长度前缀：按 Annex-B 重新打包（覆盖裸 NAL 的情况）
         return annexBToAVCC(data, lengthSize: lengthSize)
+    }
+
+    static func nalTypes(_ avcc: Data, lengthSize: Int) -> [Int] {
+        let bytes = [UInt8](avcc)
+        var index = 0
+        var types: [Int] = []
+        while index + lengthSize <= bytes.count {
+            var length = 0
+            for offset in 0..<lengthSize { length = (length << 8) | Int(bytes[index + offset]) }
+            index += lengthSize
+            guard length > 0, index < bytes.count, index + length <= bytes.count else { break }
+            types.append(Int(bytes[index] & 0x1F))
+            index += length
+        }
+        return types
     }
 
     private static func looksLikeAVCC(_ data: Data, lengthSize: Int) -> Bool {
