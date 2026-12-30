@@ -272,7 +272,7 @@ final class PXPlaybackManager: NSObject, ObservableObject {
         // 回退：用 AssetImageGenerator 抓当前时间帧
         let generator = AVAssetImageGenerator(asset: item.asset)
         generator.appliesPreferredTrackTransform = true
-        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceBefore = CMTime.zero
         generator.requestedTimeToleranceAfter: .zero
         let target = CMTime(seconds: max(0, position), preferredTimescale: 600)
         if let cg = try? generator.copyCGImage(at: target, actualTime: nil) {
