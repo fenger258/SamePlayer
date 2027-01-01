@@ -1,0 +1,41 @@
+# Codemagic 配置：macOS 上编译本工程的未签名 IPA（免费额度可跑）
+# 用法：在 codemagic.io 用 GitHub 登录 → 添加 fenger258/SamePlayer → 选择 ios-unsigned → Start new build
+workflows:
+  ios-unsigned:
+    name: SamePlayer 未签名 IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+    scripts:
+      - name: Toolchain info
+        script: |
+          xcodebuild -version
+          swift --version
+      - name: Build FFmpeg (iOS)
+        script: |
+          bash scripts/build-ffmpeg-ios.sh
+      - name: Generate Xcode project
+        script: |
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen generate
+      - name: Build unsigned IPA
+        script: |
+          xcodebuild \
+            -project SamePlayer.xcodeproj \
+            -scheme SamePlayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+          rm -rf Payload SamePlayer-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SamePlayer.app Payload/
+          zip -qry SamePlayer-unsigned.ipa Payload
+    artifacts:
+      - SamePlayer-unsigned.ipa

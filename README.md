@@ -93,6 +93,13 @@ Resources            Assets、Info.plist
 4. **订阅**：产品 ID 为占位，需在 App Store Connect 创建后才能拉起内购。
 5. 界面与图标为自绘，不复用原版资源。
 
+## 构建与流媒体自测
+
+- 本地出未签名 IPA：`bash scripts/build-local.sh`（需 `brew install xcodegen`）。
+- 本地验证 RTSP/RTMP：`bash scripts/verify-stream-local.sh`（需 `brew install ffmpeg mediamtx`），会起 mediamtx 推流、在模拟器里拉起播放器并截图到 `build-out/stream-check/`。
+- GitHub Actions：`.github/workflows/build.yml`（真机 + 模拟器 + 端到端流测试），需账号具备 macOS runner 额度。
+- Codemagic（免费额度）：仓库根目录 `codemagic.yaml`，在 codemagic.io 关联仓库后选 `ios-unsigned` 即可出 IPA。
+
 ## 法律与合规
 
 本应用是纯工具播放器：不提供、不内置、不分发任何影视内容，所有播放地址与脚本均由用户自行添加。请勿用于播放侵权或违规内容。
