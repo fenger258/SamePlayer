@@ -1,23 +1,26 @@
-# Codemagic 配置：macOS 上编译本工程的未签名 IPA（免费额度可跑）
-# 用法：在 codemagic.io 用 GitHub 登录 → 添加 fenger258/SamePlayer → 选择 ios-unsigned → Start new build
+# Codemagic 配置：完全云端 macOS，不需要你本人有任何苹果设备
+# 用法：codemagic.io 用 GitHub 账号登录 → Add application → 选 fenger258/SamePlayer → 选下面某个 workflow → Start new build
+# 免费额度：每月 500 分钟 macOS（M2），本工程一次完整跑约 8-12 分钟
 workflows:
+  # 出未签名 IPA（给 iPhone 侧载用）
   ios-unsigned:
     name: SamePlayer 未签名 IPA
     instance_type: mac_mini_m2
     max_build_duration: 90
     environment:
       xcode: latest
+      vars:
+        LANG: zh_CN.UTF-8
     scripts:
       - name: Toolchain info
         script: |
           xcodebuild -version
           swift --version
       - name: Build FFmpeg (iOS)
-        script: |
-          bash scripts/build-ffmpeg-ios.sh
+        script: bash scripts/build-ffmpeg-ios.sh
       - name: Generate Xcode project
         script: |
-          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate
       - name: Build unsigned IPA
         script: |
@@ -39,3 +42,35 @@ workflows:
           zip -qry SamePlayer-unsigned.ipa Payload
     artifacts:
       - SamePlayer-unsigned.ipa
+
+  # 端到端验证 RTSP/RTMP 是否真的出画面（截图 + 应用日志，不需要真机）
+  stream-check:
+    name: RTSP-RTMP 出画面自测
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      vars:
+        LANG: zh_CN.UTF-8
+    scripts:
+      - name: Toolchain info
+        script: |
+          xcodebuild -version
+          xcrun simctl list devices available | head -5
+      - name: Install deps
+        script: |
+          brew update >/dev/null 2>&1 || true
+          brew install ffmpeg mediamtx xcodegen || true
+          ffmpeg -version | head -1
+      - name: Build FFmpeg (iOS)
+        script: bash scripts/build-ffmpeg-ios.sh
+      - name: Generate Xcode project
+        script: xcodegen generate
+      - name: Run stream check
+        script: |
+          set +e
+          bash scripts/verify-stream-local.sh
+          echo "stream-check exit=$?"
+    artifacts:
+      - build-out/stream-check/*.png
+      - build-out/stream-check/*.log

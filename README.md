@@ -98,7 +98,10 @@ Resources            Assets、Info.plist
 - 本地出未签名 IPA：`bash scripts/build-local.sh`（需 `brew install xcodegen`）。
 - 本地验证 RTSP/RTMP：`bash scripts/verify-stream-local.sh`（需 `brew install ffmpeg mediamtx`），会起 mediamtx 推流、在模拟器里拉起播放器并截图到 `build-out/stream-check/`。
 - GitHub Actions：`.github/workflows/build.yml`（真机 + 模拟器 + 端到端流测试），需账号具备 macOS runner 额度。
-- Codemagic（免费额度）：仓库根目录 `codemagic.yaml`，在 codemagic.io 关联仓库后选 `ios-unsigned` 即可出 IPA。
+- **不需要任何苹果设备也能跑**：仓库根目录有 `codemagic.yaml`。在 codemagic.io 用 GitHub 登录、关联本仓库，然后：
+  - 选 `ios-unsigned`：云端 macOS 直接产出未签名 `SamePlayer-unsigned.ipa`；
+  - 选 `stream-check`：云端起 mediamtx 推流、在模拟器里播 RTSP/RTMP，产出截图与 `pxlog.txt`，并在日志里打印 PASS/FAIL。
+  - 二者都在 Codemagic 免费额度内（每月 500 分钟 macOS）。
 
 ## 法律与合规
 
